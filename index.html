@@ -100,9 +100,20 @@ table.lq{width:max-content;min-width:0}
 .lq .c2{left:58px;width:70px;min-width:70px;max-width:70px}
 .lq .st .chip{height:20px;line-height:18px;min-width:44px;font-size:11.5px;padding:0 6px}
 #lqW{display:inline-block;max-width:100%;max-height:calc(100vh - 190px)}
+
+#adm{margin:0 0 12px 12px;background:#f59e0b;color:#111827;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;box-shadow:none}
+#adm.on{background:#16a34a;color:#fff}
+body.view #b2,body.view #bu,body.view #br,body.view #gear,body.view button[onclick="reset()"],body.view button[onclick="delAll()"],body.view [data-del],body.view #st,body.view button[onclick="resetOv()"]{display:none!important}
+body.view #mod input.wo,body.view #mod input.eo{pointer-events:none;background:#f1f5f9}
+#admBg{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;z-index:9999}
+#admBx{background:#fff;border-radius:12px;padding:22px 24px;width:320px;max-width:92vw;box-shadow:0 20px 50px rgba(0,0,0,.35);font-family:inherit}
+#admBx h3{margin:0 0 6px;font-size:18px}#admBx p{margin:0 0 12px;color:#475569;font-size:13px}
+#admBx input{width:100%;box-sizing:border-box;padding:9px 10px;font-size:15px;border:1px solid #94a3b8;border-radius:8px}
+#admEr{color:#dc2626;font-size:13px;min-height:18px;margin:8px 0 4px;font-weight:600}
+#admBx .r{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
 </style></head><body>
 <div id="boot" style="background:#dc2626;color:#fff;padding:10px 18px;font-weight:600;font-size:14px">The script has not started. If this red bar stays on screen, the script part of Index.html did not run: the file may be incomplete (pasted only partly), or a browser extension is blocking it. [v4]</div>
-<div id="nav"><span class="brand">&#9638; Line Loading Planner</span><div class="tabs"><button id="b1" class="on" onclick="go(1)">Dashboard</button><button id="b4" onclick="go(4)">Line Plan</button><button id="b5" onclick="go(5)">Ready Plan</button><button id="b2" onclick="go(2)">Upload</button></div><b id="st"></b><span style="color:#93c5fd;font-size:10px;margin:0 0 12px 10px">v4</span></div>
+<div id="nav"><span class="brand">&#9638; Line Loading Planner</span><div class="tabs"><button id="b1" class="on" onclick="go(1)">Dashboard</button><button id="b4" onclick="go(4)">Line Plan</button><button id="b5" onclick="go(5)">Ready Plan</button><button id="b2" onclick="go(2)">Upload</button></div><b id="st"></b><button id="adm" type="button" title="Admin login">&#128274; Admin</button><span style="color:#93c5fd;font-size:10px;margin:0 0 12px 10px">v4</span></div>
 <div id="pUp" style="display:none">
 <div class="uc uL">
 <div class="box"><h3><i class="n">1</i>CPR Plan</h3><input type="file" id="fp" accept=".xlsx,.xls,.csv"> <button onclick="load()">Load Plan</button> <button class="ok" onclick="dlTpl()" title="Download an empty Excel template for the CPR plan">&#11015; Download CPR Plan Template</button> <b id="upi" style="margin-left:12px"></b><br><br>
@@ -154,45 +165,84 @@ table.lq{width:max-content;min-width:0}
 /* ===== WEBSITE SETTINGS: paste your Apps Script Web app URL (ends with /exec) between the quotes ===== */
 var API_URL = 'https://script.google.com/macros/s/AKfycbzmQjekm6rD0IHM3NOunwEq-WqEyJs2jvpiNc6YWFD9tEbXO3RCzDQaCbwwrrDTAlltEw/exec';
 /* ================================================================================================== */
-if (!window.google || !window.google.script) {
-  (function () {
-    function key() {
-      var k = null;
-      try { k = localStorage.getItem('llp_key'); } catch (e) {}
-      if (!k) {
-        k = prompt('Enter the access key for the Line Loading Planner:') || '';
-        try { if (k) localStorage.setItem('llp_key', k); } catch (e) {}
+var ADMIN = false, KEY = '';
+try { KEY = sessionStorage.getItem('llp_key') || ''; } catch (e) {}
+(function () {
+  var NATIVE = !!(window.google && window.google.script);
+  ADMIN = NATIVE || !!KEY;
+  document.body.classList.add(ADMIN ? 'adm' : 'view');
+  var ab = document.getElementById('adm');
+  if (NATIVE) { ab.style.display = 'none'; return; }
+
+  /* ---- view mode: block every edit gesture (the server also refuses saves without the password) ---- */
+  ['dragstart', 'drop', 'dblclick'].forEach(function (t) {
+    document.addEventListener(t, function (e) { if (!ADMIN) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  });
+  document.addEventListener('change', function (e) {
+    if (!ADMIN && e.target.closest && e.target.closest('#mod,#pUp,#pSet')) e.stopImmediatePropagation();
+  }, true);
+
+  /* ---- Admin button + password box ---- */
+  ab.innerHTML = ADMIN ? '&#128275; Admin: ON (Log out)' : '&#128274; Admin';
+  ab.className = ADMIN ? 'on' : '';
+  var bg = document.createElement('div'); bg.id = 'admBg';
+  bg.innerHTML = '<div id="admBx"><h3>Admin login</h3><p>Enter the admin password to edit the plan.</p>' +
+    '<input type="password" id="admPw" placeholder="Password" autocomplete="current-password"><div id="admEr"></div>' +
+    '<div class="r"><button type="button" class="sec" id="admNo">Cancel</button><button type="button" id="admGo">Login</button></div></div>';
+  document.body.appendChild(bg);
+  function closeBox() { bg.style.display = 'none'; }
+  function openBox() { document.getElementById('admPw').value = ''; document.getElementById('admEr').textContent = ''; bg.style.display = 'flex'; document.getElementById('admPw').focus(); }
+  function tryLogin() {
+    var pw = document.getElementById('admPw').value, er = document.getElementById('admEr'), go = document.getElementById('admGo');
+    if (!pw) { er.textContent = 'Please enter the password.'; return; }
+    er.textContent = 'Checking...'; go.disabled = true;
+    fetch(API_URL + '?action=check&key=' + encodeURIComponent(pw)).then(function (r) { return r.json(); }).then(function (j) {
+      go.disabled = false;
+      if (!j.ok) { er.textContent = j.error || 'Wrong password'; return; }
+      try { sessionStorage.setItem('llp_key', pw); } catch (e) {}
+      location.reload();
+    }).catch(function () { go.disabled = false; er.textContent = 'Could not reach the server. Try again.'; });
+  }
+  ab.onclick = function () {
+    if (ADMIN) { try { sessionStorage.removeItem('llp_key'); } catch (e) {} location.reload(); }
+    else openBox();
+  };
+  document.getElementById('admGo').onclick = tryLogin;
+  document.getElementById('admNo').onclick = closeBox;
+  document.getElementById('admPw').onkeydown = function (e) { if (e.key === 'Enter') tryLogin(); if (e.key === 'Escape') closeBox(); };
+  bg.onclick = function (e) { if (e.target === bg) closeBox(); };
+
+  /* ---- Apps Script bridge: load is open to everyone, save needs the admin password ---- */
+  function call(name, args, ok, fail) {
+    if (API_URL.indexOf('/exec') < 0) { fail(new Error('API_URL is not set in index.html')); return; }
+    var req;
+    if (name === 'loadState') {
+      req = fetch(API_URL + '?action=load');
+    } else {
+      if (!ADMIN) { ok(true); return; }                      // view mode never writes
+      req = fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'save', key: KEY, json: args[0], rows: args[1] }) });
+    }
+    req.then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) {
+        if (j.error === 'Wrong password') { try { sessionStorage.removeItem('llp_key'); } catch (e) {} alert('The admin password is no longer valid. Please log in again.'); }
+        throw new Error(j.error || 'Server error');
       }
-      return k;
-    }
-    function bad(why) { try { localStorage.removeItem('llp_key'); } catch (e) {} return new Error(why); }
-    function call(name, args, ok, fail) {
-      if (API_URL.indexOf('/exec') < 0) { fail(new Error('API_URL is not set in index.html')); return; }
-      var k = key(), req;
-      if (name === 'loadState') {
-        req = fetch(API_URL + '?action=load&key=' + encodeURIComponent(k));
-      } else {
-        req = fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'save', key: k, json: args[0], rows: args[1] }) });
-      }
-      req.then(function (r) { return r.json(); }).then(function (j) {
-        if (!j.ok) throw bad(j.error || 'Server error');
-        ok(name === 'loadState' ? j.data : true);
-      }).catch(function (e) { fail(e); });
-    }
-    function mk(ok, fail) {
-      var o = {
-        withSuccessHandler: function (f) { return mk(f, fail); },
-        withFailureHandler: function (f) { return mk(ok, f); }
-      };
-      ['saveState', 'loadState'].forEach(function (n) {
-        o[n] = function () { call(n, [].slice.call(arguments), ok || function () {}, fail || function (e) { console.error(e); }); };
-      });
-      return o;
-    }
-    window.google = { script: { run: mk() } };
-  })();
-}
+      ok(name === 'loadState' ? j.data : true);
+    }).catch(function (e) { fail(e); });
+  }
+  function mk(ok, fail) {
+    var o = {
+      withSuccessHandler: function (f) { return mk(f, fail); },
+      withFailureHandler: function (f) { return mk(ok, f); }
+    };
+    ['saveState', 'loadState'].forEach(function (n) {
+      o[n] = function () { call(n, [].slice.call(arguments), ok || function () {}, fail || function (e) { console.error(e); }); };
+    });
+    return o;
+  }
+  window.google = { script: { run: mk() } };
+})();
 </script>
 
 <script>
